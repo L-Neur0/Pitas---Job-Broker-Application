@@ -1,0 +1,33 @@
+sequenceDiagram
+    participant C as Client
+
+    box LightGreen PITAS
+        participant J as Job List (pitas-jobs)
+        participant S as Scheduler (pitas-scheduler)
+        participant WP as Worker Pool (pitas-workers)
+        participant WW as Weather Worker (pitas-worker-weather)
+
+    end
+    participant API as External Weather API (wttr.in)
+
+    C->>J: POST /jobs/ (New Job Request)
+    J->>S: POST /assign/job/<JOBID> (New Job Event)
+    S->>J: GET /jobs/<JOBID> (Request Job Info)
+    J-->>S: Job Type and Info Returned
+    S->>WP: GET /workers/<WORKERTYPE> (Request Available Workers)
+    WP-->>S: List of Workers with Type <WORKERTYPE>
+    S->>S: Choose an Worker with Status OPEN
+    S->>J: PATCH /jobs/<JOBID> (Set Status to ASSIGNED, Set Service-Provider to WORKERID)
+    J-->>J: Persist Status Update in DB
+    S->>WP: POST /workers/<WORKERID>/execute (Send Job ID and Input Data)
+    WP->>WP: Set Worker Status to OCCUPIED
+    WP->>J: PATCH /jobs/<JOBID> (Set Status to RUNNING)
+    WP->>WW: POST /runjob (Send Job ID and Input Data)
+    WW->>API: GET Weather Data (Call External API)
+    API-->>WW: Return Weather Data
+    WW-->>WP: Job Output Returned
+    WP->>WP: Set Worker Status to OPEN
+    WP->>J: PATCH /jobs/<JOBID> (Set Status to EXECUTED, Add Output Data)
+    J-->>J: Persist Status Update in DB
+    J-->>C: Job Created (Job ID returned)
+

@@ -1,0 +1,243 @@
+services:
+  reverse-proxy:
+    image: traefik
+    command:
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --providers.docker=true
+      - --certificatesResolvers.le.acme.httpChallenge.entryPoint=web
+      - --certificatesresolvers.le.acme.email=scs-it@unisg.ch
+      - --certificatesresolvers.le.acme.storage=/acme.json
+      - --providers.docker.exposedByDefault=false
+      - --serversTransport.insecureSkipVerify=true
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /home/ubuntu/acme.json:/acme.json
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.http-catchall.rule=hostregexp(`{host:.+}`)"
+      - "traefik.http.routers.http-catchall.entrypoints=web"
+      - "traefik.http.routers.http-catchall.middlewares=redirect-to-https"
+      - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
+  
+  app:
+    image: openjdk:21
+    command: "java -jar /data/app-0.0.1.jar"
+    restart: unless-stopped
+    volumes:
+      - ./:/data/
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.app.rule=Host(`app.${PUB_IP}.asse.scs.unisg.ch`)"
+      - "traefik.http.routers.app.service=app"
+      - "traefik.http.services.app.loadbalancer.server.port=8080"
+      - "traefik.http.routers.app.tls=true"
+      - "traefik.http.routers.app.entryPoints=web,websecure"
+      - "traefik.http.routers.app.tls.certresolver=le"
+
+  pitas-jobs:
+    image: openjdk:21
+    command: "java -jar /data/pitas-jobs-0.0.1.jar"
+    restart: unless-stopped
+    volumes:
+      - ./:/data/
+    environment:
+      - PITAS_SCHEDULER_BASEURI=https://pitas-scheduler.${PUB_IP}.asse.scs.unisg.ch/
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pitas-jobs.rule=Host(`pitas-jobs.${PUB_IP}.asse.scs.unisg.ch`)"
+      - "traefik.http.routers.pitas-jobs.service=pitas-jobs"
+      - "traefik.http.services.pitas-jobs.loadbalancer.server.port=8081"
+      - "traefik.http.routers.pitas-jobs.tls=true"
+      - "traefik.http.routers.pitas-jobs.entryPoints=web,websecure"
+      - "traefik.http.routers.pitas-jobs.tls.certresolver=le"
+
+  pitas-scheduler:
+    image: openjdk:21
+    command: "java -jar /data/pitas-scheduler-0.0.1.jar"
+    restart: unless-stopped
+    volumes:
+      - ./:/data/
+    environment:
+        - PITAS_JOBS_BASEURI=https://pitas-jobs.${PUB_IP}.asse.scs.unisg.ch/
+        - PITAS_WORKERS_BASEURI=https://pitas-workers.${PUB_IP}.asse.scs.unisg.ch/
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pitas-scheduler.rule=Host(`pitas-scheduler.${PUB_IP}.asse.scs.unisg.ch`)"
+      - "traefik.http.routers.pitas-scheduler.service=pitas-scheduler"
+      - "traefik.http.services.pitas-scheduler.loadbalancer.server.port=8082"
+      - "traefik.http.routers.pitas-scheduler.tls=true"
+      - "traefik.http.routers.pitas-scheduler.entryPoints=web,websecure"
+      - "traefik.http.routers.pitas-scheduler.tls.certresolver=le"
+
+  pitas-workers:
+    image: openjdk:21
+    command: "java -jar /data/pitas-workers-0.0.1.jar"
+    restart: unless-stopped
+    volumes:
+      - ./:/data/
+    environment:
+        - PITAS_JOBS_BASEURI=https://pitas-jobs.${PUB_IP}.asse.scs.unisg.ch/
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pitas-workers.rule=Host(`pitas-workers.${PUB_IP}.asse.scs.unisg.ch`)"
+      - "traefik.http.routers.pitas-workers.service=pitas-workers"
+      - "traefik.http.services.pitas-workers.loadbalancer.server.port=8083"
+      - "traefik.http.routers.pitas-workers.tls=true"
+      - "traefik.http.routers.pitas-workers.entryPoints=web,websecure"
+      - "traefik.http.routers.pitas-workers.tls.certresolver=le"
+
+  pitas-worker-calculator:
+    image: openjdk:21
+    command: "java -jar /data/pitas-worker-calculator-0.0.1.jar"
+    restart: unless-stopped
+    depends_on:
+      - pitas-workers
+    volumes:
+      - ./:/data/
+    environment:
+        - BASEURI=https://pitas-worker-calculator.${PUB_IP}.asse.scs.unisg.ch/
+        - PITAS_WORKERS_BASEURI=https://pitas-workers.${PUB_IP}.asse.scs.unisg.ch/
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pitas-worker-calculator.rule=Host(`pitas-worker-calculator.${PUB_IP}.asse.scs.unisg.ch`)"
+      - "traefik.http.routers.pitas-worker-calculator.service=pitas-worker-calculator"
+      - "traefik.http.services.pitas-worker-calculator.loadbalancer.server.port=8084"
+      - "traefik.http.routers.pitas-worker-calculator.tls=true"
+      - "traefik.http.routers.pitas-worker-calculator.entryPoints=web,websecure"
+      - "traefik.http.routers.pitas-worker-calculator.tls.certresolver=le"
+
+  pitas-worker-weather:
+    image: openjdk:21
+    command: "java -jar /data/pitas-worker-weather-0.0.1.jar"
+    restart: unless-stopped
+    depends_on:
+      - pitas-workers
+    volumes:
+      - ./:/data/
+    environment:
+        - BASEURI=https://pitas-worker-weather.${PUB_IP}.asse.scs.unisg.ch/
+        - PITAS_WORKERS_BASEURI=https://pitas-workers.${PUB_IP}.asse.scs.unisg.ch/
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pitas-worker-weather.rule=Host(`pitas-worker-weather.${PUB_IP}.asse.scs.unisg.ch`)"
+      - "traefik.http.routers.pitas-worker-weather.service=pitas-worker-weather"
+      - "traefik.http.services.pitas-worker-weather.loadbalancer.server.port=8085"
+      - "traefik.http.routers.pitas-worker-weather.tls=true"
+      - "traefik.http.routers.pitas-worker-weather.entryPoints=web,websecure"
+      - "traefik.http.routers.pitas-worker-weather.tls.certresolver=le"
+
+
+  pitas-worker-robot:
+    image: openjdk:21
+    command: "java -jar /data/pitas-worker-robot-0.0.1.jar"
+    restart: unless-stopped
+    depends_on:
+      - pitas-workers
+    volumes:
+      - ./:/data/
+    environment:
+      - BASEURI=https://pitas-worker-robot.${PUB_IP}.asse.scs.unisg.ch/
+      - PITAS_WORKERS_BASEURI=https://pitas-workers.${PUB_IP}.asse.scs.unisg.ch/
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pitas-worker-robot.rule=Host(`pitas-worker-robot.${PUB_IP}.asse.scs.unisg.ch`)"
+      - "traefik.http.routers.pitas-worker-robot.service=pitas-worker-weather"
+      - "traefik.http.services.pitas-worker-robot.loadbalancer.server.port=8085"
+      - "traefik.http.routers.pitas-worker-robot.tls=true"
+      - "traefik.http.routers.pitas-worker-robot.entryPoints=web,websecure"
+      - "traefik.http.routers.pitas-worker-robot.tls.certresolver=le"
+
+
+
+
+  pitas-worker-mirocard:
+    image: openjdk:21
+    command: "java -jar /data/pitas-worker-robot-0.0.1.jar"
+    restart: unless-stopped
+    depends_on:
+      - pitas-workers
+    volumes:
+      - ./:/data/
+    environment:
+      - BASEURI=https://pitas-worker-robot.${PUB_IP}.asse.scs.unisg.ch/
+      - PITAS_WORKERS_BASEURI=https://pitas-workers.${PUB_IP}.asse.scs.unisg.ch/
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pitas-worker-robot.rule=Host(`pitas-worker-robot.${PUB_IP}.asse.scs.unisg.ch`)"
+      - "traefik.http.routers.pitas-worker-robot.service=pitas-worker-weather"
+      - "traefik.http.services.pitas-worker-robot.loadbalancer.server.port=8085"
+      - "traefik.http.routers.pitas-worker-robot.tls=true"
+      - "traefik.http.routers.pitas-worker-robot.entryPoints=web,websecure"
+      - "traefik.http.routers.pitas-worker-robot.tls.certresolver=le"
+
+
+
+  pitas-credits:
+    image: openjdk:21
+    command: "java -jar /data/pitas-credits-0.0.1.jar"
+    restart: unless-stopped
+    volumes:
+      - ./:/data/
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pitas-credits.rule=Host(`pitas-credits.${PUB_IP}.asse.scs.unisg.ch`)"
+      - "traefik.http.routers.pitas-credits.service=pitas-credits"
+      - "traefik.http.services.pitas-credits.loadbalancer.server.port=8086"
+      - "traefik.http.routers.pitas-credits.tls=true"
+      - "traefik.http.routers.pitas-credits.entryPoints=web,websecure"
+      - "traefik.http.routers.pitas-credits.tls.certresolver=le"
+
+
+  # For Exercise 7 and Exercise 8 uncomment this section
+  pitas-auction-house:
+     image: openjdk:21
+     command: "java -jar /data/pitas-auction-house-0.0.1.jar --spring.config.location=/data/auction-house.properties"
+     restart: unless-stopped
+     volumes:
+       - ./:/data/
+     labels:
+       - "traefik.enable=true"
+       - "traefik.http.routers.pitas-auction-house.rule=Host(`pitas-auction-house.${PUB_IP}.asse.scs.unisg.ch`)"
+       - "traefik.http.routers.pitas-auction-house.service=pitas-auction-house"
+       - "traefik.http.services.pitas-auction-house.loadbalancer.server.port=8090"
+       - "traefik.http.routers.pitas-auction-house.tls=true"
+       - "traefik.http.routers.pitas-auction-house.entryPoints=web,websecure"
+       - "traefik.http.routers.pitas-auction-house.tls.certresolver=le"
+
+  mongodb:
+    image: mongo
+    container_name: mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: 8nP7s0a    # Can not be changed again later on
+    volumes:
+      - database:/data/db
+
+  dbadmin:
+    image: mongo-express
+    container_name: dbadmin
+    restart: unless-stopped
+    environment:
+      ME_CONFIG_BASICAUTH_USERNAME: student    # Access to web interface: username
+      ME_CONFIG_BASICAUTH_PASSWORD: studious   # Access to web interface: password
+      ME_CONFIG_MONGODB_ADMINUSERNAME: root
+      ME_CONFIG_MONGODB_ADMINPASSWORD: 8nP7s0a  # must correspond to the db
+      ME_CONFIG_MONGODB_PORT: 27017 # Default 27017
+      ME_CONFIG_MONGODB_SERVER: mongodb
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.dbadmin.rule=Host(`dbadmin.${PUB_IP}.asse.scs.unisg.ch`)"
+      - "traefik.http.routers.dbadmin.service=dbadmin"
+      - "traefik.http.services.dbadmin.loadbalancer.server.port=8081"
+      - "traefik.http.routers.dbadmin.tls=true"
+      - "traefik.http.routers.dbadmin.entryPoints=web,websecure"
+      - "traefik.http.routers.dbadmin.tls.certresolver=le"
+
+volumes:
+  database:

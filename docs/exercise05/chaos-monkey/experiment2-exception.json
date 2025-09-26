@@ -1,0 +1,78 @@
+{
+  "version": "1.0.0",
+  "title": "Exception test on pitas-workers service",
+  "description": "Injects exceptions in the /execute/job endpoint to observe service behavior.",
+  "tags": ["exception", "workers"],
+  "steady-state-hypothesis": {
+    "title": "Workers service should handle job execution failures gracefully",
+    "probes": [
+      {
+        "type": "probe",
+        "name": "Check workers response",
+        "tolerance": 5000,
+        "provider": {
+          "type": "http",
+          "timeout": 10,
+          "url": "http://localhost:8083/workers/d8077f47-9462-4457-9551-f6841ff2bb2a/execute",
+          "method": "POST",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": "{\"jobId\": \"66968439-92ac-43a2-9165-f86582203315\",\"input\": \"100*2\"}"
+        }
+      }
+    ]
+  },
+  "method": [
+    {
+      "name": "enable_chaosmonkey",
+      "provider": {
+        "arguments": {
+          "base_url": "http://localhost:8083/actuator"
+        },
+        "func": "enable_chaosmonkey",
+        "module": "chaosspring.actions",
+        "type": "python"
+      },
+      "type": "action"
+    },
+    {
+      "name": "configure_assaults",
+      "provider": {
+        "arguments": {
+          "base_url": "http://localhost:8083/actuator",
+          "assaults_configuration": {
+            "exceptionsActive": true,
+            "exception": {
+              "type": "java.lang.RuntimeException",
+              "arguments": [
+                {
+                  "className": "java.lang.String",
+                  "value": "Job execution failed"
+                }
+              ]
+            }
+          }
+        },
+        "func": "change_assaults_configuration",
+        "module": "chaosspring.actions",
+        "type": "python"
+      },
+      "type": "action"
+    }
+  ],
+  "rollbacks": [
+    {
+      "name": "disable_chaosmonkey",
+      "provider": {
+        "arguments": {
+          "base_url": "http://localhost:8083/actuator"
+        },
+        "func": "disable_chaosmonkey",
+        "module": "chaosspring.actions",
+        "type": "python"
+      },
+      "type": "action"
+    }
+  ]
+}

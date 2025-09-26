@@ -1,0 +1,32 @@
+name: Start SWITCHengines VM
+
+on:
+  schedule:
+    - cron: '0 7 * * 1-5'
+  workflow_dispatch:
+
+jobs:
+  start-vm:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Set up OpenStack CLI
+      run: |
+        sudo apt update
+        sudo apt install -y python3-openstackclient
+
+    - name: Configure OpenStack environment variables
+      run: |
+        echo "OS_AUTH_URL=https://keystone.cloud.switch.ch:5000/v3" >> $GITHUB_ENV
+        echo "OS_PROJECT_DOMAIN_ID=default" >> $GITHUB_ENV
+        echo "OS_PROJECT_NAME=SCS-ASSE-FS24-Group4" >> $GITHUB_ENV
+        echo "OS_USER_DOMAIN_NAME=Default" >> $GITHUB_ENV
+        echo "OS_USERNAME=joshuabeny.huerzeler@student.unisg.ch" >> $GITHUB_ENV
+        echo "OS_PASSWORD=${{ secrets.SWITCHENGINES_API_TOKEN }}" >> $GITHUB_ENV
+        echo "OS_REGION_NAME=ZH" >> $GITHUB_ENV
+        echo "OS_INTERFACE=public" >> $GITHUB_ENV
+        echo "OS_IDENTITY_API_VERSION=3" >> $GITHUB_ENV
+
+    - name: Start the VM
+      run: |
+        openstack server start SCS-ASSE-VM-Group4-HS24

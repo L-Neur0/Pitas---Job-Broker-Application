@@ -1,0 +1,64 @@
+{
+  "version": "1.0.0",
+  "title": "Kill app test on pitas-scheduler service",
+  "description": "Kills the pitas-scheduler service during job assignment.",
+  "tags": ["killapp", "scheduler"],
+  "steady-state-hypothesis": {
+    "title": "The system should recover from scheduler failure",
+    "probes": [
+      {
+        "type": "probe",
+        "name": "Check scheduler response",
+        "tolerance": 5000,
+        "provider": {
+          "type": "http",
+          "timeout": 10,
+          "url": "http://localhost:8082/assign/job/66968439-92ac-43a2-9165-f86582203315/"
+        }
+      }
+    ]
+  },
+  "method": [
+    {
+      "name": "enable_chaosmonkey",
+      "provider": {
+        "arguments": {
+          "base_url": "http://localhost:8082/actuator"
+        },
+        "func": "enable_chaosmonkey",
+        "module": "chaosspring.actions",
+        "type": "python"
+      },
+      "type": "action"
+    },
+    {
+      "name": "configure_assaults",
+      "provider": {
+        "arguments": {
+          "base_url": "http://localhost:8082/actuator",
+          "assaults_configuration": {
+            "killApplicationActive": true
+          }
+        },
+        "func": "change_assaults_configuration",
+        "module": "chaosspring.actions",
+        "type": "python"
+      },
+      "type": "action"
+    }
+  ],
+  "rollbacks": [
+    {
+      "name": "disable_chaosmonkey",
+      "provider": {
+        "arguments": {
+          "base_url": "http://localhost:8082/actuator"
+        },
+        "func": "disable_chaosmonkey",
+        "module": "chaosspring.actions",
+        "type": "python"
+      },
+      "type": "action"
+    }
+  ]
+}
